@@ -60,13 +60,13 @@ Videojuego embebido desarrollado sobre una placa NUCLEO-F103RB, con control medi
 
 El objetivo del proyecto es desarrollar un videojuego embebido basado en Snake, ejecutado en una placa NUCLEO-F103RB con microcontrolador STM32F103RB. El jugador dirige una serpiente mediante un joystick analógico, recolecta comida y aumenta su puntaje. La partida finaliza al colisionar con los límites del tablero o con el cuerpo de la serpiente; también se contempla la victoria al completar el tablero.
 
-El sistema representa el juego en una matriz LED controlada por MAX7219 y utiliza una pantalla LCD 16×2 para presentar el puntaje y el estado. Incluye además pulsadores para pausa/reinicio y sonido, un buzzer, y almacenamiento no volátil de configuración y récords mediante EEPROM. La propuesta incluye también comunicación Bluetooth, aunque esta funcionalidad permanece en desarrollo según el informe de avance.
+El sistema representa el juego en un tablero lógico de 16×8 píxeles, implementado con dos matrices LED de 8×8 controladas por MAX7219, y utiliza una pantalla LCD 16×2 conectada mediante I²C para presentar el puntaje y el estado. Incluye además pulsadores para pausa/reinicio y sonido, un buzzer, y almacenamiento no volátil de configuración y récords mediante EEPROM. La propuesta incluye también comunicación Bluetooth, aunque esta funcionalidad permanece en desarrollo según el informe de avance.
 
 El firmware está escrito en C, sin RTOS, y organiza el ciclo principal mediante un *super-loop* sincronizado por SysTick y el patrón Escrutar–Procesar–Actuar.
 
 **Alcance efectivamente implementado y aspectos pendientes:** el informe de avance marca como implementados y probados el núcleo del juego, la matriz, la LCD y el sonido. El menú de configuración, la persistencia completa, algunos controles y la comunicación Bluetooth se encuentran parcialmente implementados o pendientes. La memoria final deberá actualizar estos estados luego de completar las pruebas y la integración.
 
-> **Diferencia de dimensiones a resolver:** la propuesta y el informe de avance describen un área de juego de 8×8. El código actual define `GAME_ROWS = 8` y `GAME_COLS = 16`, y controla dos matrices MAX7219 de 8×8 para formar un tablero de 16×8. Las pruebas y la documentación final deben confirmar cuál es la configuración física definitiva.
+La propuesta y el informe de avance inicial describían un área de juego de 8×8; para el prototipo desarrollado, la configuración confirmada es un tablero de 16×8 píxeles, formado por dos matrices de 8×8. El firmware define `GAME_ROWS = 8` y `GAME_COLS = 16`.
 
 ### 1.2 Alternativas y proyectos comparables
 
@@ -94,7 +94,7 @@ Las tablas siguientes sintetizan el estado informado el 13/11/2026 en el [Inform
 
 | ID | Requisito | Estado informado |
 | :---: | :--- | :---: |
-| RF01 | Representar serpiente y fruta en el área de juego. | 🟢 |
+| RF01 | Representar serpiente y fruta en un tablero lógico de 16×8 posiciones. | 🟢 |
 | RF02 | Controlar la dirección mediante joystick analógico. | 🟢 |
 | RF03 | Avanzar automáticamente según la velocidad del juego. | 🟢 |
 | RF04–RF05 | Aumentar longitud y puntaje al comer; generar nueva comida. | 🟢 |
@@ -128,8 +128,8 @@ Las tablas siguientes sintetizan el estado informado el 13/11/2026 en el [Inform
 | :--- | :--- | :---: |
 | NUCLEO-F103RB | Procesamiento y control del sistema. | 🟢 |
 | Joystick analógico | Selección de dirección mediante ADC. | 🟢 |
-| Dos matrices 8×8 con MAX7219 | Representación del tablero. | 🟢 |
-| LCD 16×2 | Puntaje, menús y mensajes. | 🟡 |
+| Dos matrices 8×8 con MAX7219, formando un tablero lógico de 16×8 | Representación del juego. | 🟢 |
+| LCD 16×2 por I²C | Puntaje, menús y mensajes. | 🟡 |
 | Pulsadores | Pausa, reanudación y reinicio. | 🟡 |
 | LEDs indicadores | Señalización de estados. | 🟡 |
 | Buzzer | Efectos sonoros mediante PWM. | 🟡 |
@@ -185,11 +185,11 @@ El joystick se conecta a dos canales ADC: PB0/ADC1_IN8 para X y PB1/ADC1_IN9 par
 
 #### 2.3.3 Matriz LED y MAX7219
 
-Dos controladores MAX7219 manejan dos módulos 8×8 mediante SPI1. El código compone un framebuffer de 8×16 y actualiza los píxeles modificados. Se requiere adaptar niveles lógicos de 3,3 V a 5 V según las notas de conexionado; confirmar el circuito de adaptación usado en el montaje final.
+Dos controladores MAX7219 manejan dos módulos 8×8 mediante SPI1 y forman el tablero lógico confirmado de 16×8 posiciones. El código compone un framebuffer de 8×16 y actualiza los píxeles modificados. Se requiere adaptar niveles lógicos de 3,3 V a 5 V según las notas de conexionado; confirmar el circuito de adaptación usado en el montaje final.
 
 #### 2.3.4 Pantalla LCD 16×2
 
-La LCD muestra el puntaje y el estado de la aplicación (menú, juego, pausa y fin de partida). Según el archivo de conexiones, utiliza los pines D4 a D9; completar con el modelo del módulo, el modo de interfaz y la asignación exacta de señales.
+La LCD 16×2 se comunica con el microcontrolador mediante I²C y muestra el puntaje y el estado de la aplicación (menú, juego, pausa y fin de partida). Completar con el modelo del módulo, la dirección I²C y los pines del bus utilizados.
 
 #### 2.3.5 Pulsadores
 
@@ -218,7 +218,7 @@ El sistema se organiza alrededor de la placa NUCLEO-F103RB. Las entradas incluye
 <p><em>Figura 3.1: Diagrama funcional de hardware (revisar las interfaces indicadas para que coincidan con el conexionado implementado).</em></p>
 </div>
 
-La Figura 3.1 es conceptual: la asignación real debe validarse con [conecciones.md](conecciones.md) y el archivo de configuración del proyecto. En particular, el documento de conexiones indica EEPROM por I²C, mientras que el gráfico representa la LCD como I²C; confirmar si comparten bus y si la LCD dispone de adaptador.
+La Figura 3.1 es conceptual y muestra una matriz 8×8 genérica; el prototipo utiliza dos módulos 8×8 que componen el tablero 16×8. La LCD se comunica mediante I²C. Completar en el esquema de conexionado la dirección I²C y confirmar si LCD y EEPROM comparten el mismo bus.
 
 ### 3.2 Diseño del firmware
 
@@ -296,7 +296,7 @@ El conexionado preliminar se documenta en [conecciones.md](conecciones.md). La T
 | Joystick Y | PB1 | ADC1_IN9 |
 | Botón SOUND | PB12 | GPIO |
 | Botón PAUSE | PB13 | GPIO |
-| LCD | D4–D9 | Por confirmar |
+| LCD SDA/SCL | [Completar] | I²C |
 
 **Figura 3.2: [Agregar fotografía o diagrama exportado del conexionado final].**
 
@@ -354,7 +354,7 @@ La Tabla 2.1 y la Tabla 2.2 resumen el estado al informe de avance. La tabla fin
 
 ## Capítulo 5: Conclusiones
 
-[Completar al finalizar la integración. Resumir los objetivos alcanzados, las decisiones de diseño, los resultados de las pruebas, las limitaciones —incluidas las diferencias de dimensiones y funciones pendientes— y posibles mejoras futuras.]
+[Completar al finalizar la integración. Resumir los objetivos alcanzados, las decisiones de diseño, los resultados de las pruebas, las limitaciones y funciones pendientes, y posibles mejoras futuras.]
 
 ## Capítulo 6: Uso de herramientas de inteligencia artificial
 
